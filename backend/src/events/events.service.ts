@@ -1,0 +1,167 @@
+
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { randomUUID } from "crypto";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { DatabaseService } from "../database/database.service";
+import { events } from "../database/schema";
+import { CreateEventDto } from "./dto/create-events.dto";
+import { ReviewEventDto } from "./dto/review-events.dto";
+
+@Injectable()
+export class EventsService {
+  constructor(private readonly databaseService: DatabaseService) {}
+
+  async create(dto: CreateEventDto, createdBy: number) {
+    const startsAt = new Date(dto.startsAt);
+    const endsAt = dto.endsAt ? new Date(dto.endsAt) : undefined;
+
+    if (endsAt && endsAt <= startsAt) {
+      throw new BadRequestException(
+        "The event end date must be after its start date.",
+      );
+    }
+
+    const slugBase = dto.title
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
+
+    const [event] = await this.databaseService.db
+      .insert(events)
+      .values({
+        title: dto.title,
+        slug,
+        description: dto.description,
+        location: dto.location,
+        startsAt,
+        endsAt,
+        section: dto.section,
+        createdBy,
+        status: "pending",
+      })
+      .returning();
+
+    return event;
+  }
+
+  async findMine(userId: number) {
+    return this.databaseService.db
+      .select()
+      .from(events)
+      .where(eq(events.createdBy, userId))
+      .orderBy(desc(events.createdAt));
+  }
+
+  async findPending() {
+    return this.databaseService.db
+      .select()
+      .from(events)
+      .where(eq(events.status, "pending"))
+      .orderBy(asc(events.startsAt));
+  }
+
+  async review(
+    eventId: number,
+    reviewerId: number,
+    dto: ReviewEventDto,
+  ) {
+    const [event] = await this.databaseService.db
+      .select()
+      .from(events)
+      .where(eq(events.id, eventId))
+      .limit(1);
+
+    if (!event) {
+      throw new NotFoundException("Event not found.");
+    }
+
+    if (event.status !== "pending") {
+      throw new BadRequestException(
+        "Only pending events can be reviewed.",
+      );
+    }
+
+    const [updatedEvent] = await this.databaseService.db
+      .update(events)
+      .set({
+        status: dto.decision,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(events.id, eventId),
+          eq(events.status, "pending"),
+        ),
+      )
+      .returning();
+
+    if (!updatedEvent) {
+      throw new BadRequestException(
+        "This event has already been reviewed.",
+      );
+    }
+
+    return {
+      message: `Event ${dto.decision} successfully.`,
+      event: updatedEvent,
+    };
+  }
+
+  async publish(eventId: number) {
+    const [event] = await this.databaseService.db
+      .select()
+      .from(events)
+      .where(eq(events.id, eventId))
+      .limit(1);
+
+    if (!event) {
+      throw new NotFoundException("Event not found.");
+    }
+
+    if (event.status !== "approved") {
+      throw new BadRequestException(
+        "Only approved events can be published.",
+      );
+    }
+
+    const [publishedEvent] = await this.databaseService.db
+      .update(events)
+      .set({
+        status: "published",
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(events.id, eventId),
+          eq(events.status, "approved"),
+        ),
+      )
+      .returning();
+
+    if (!publishedEvent) {
+      throw new BadRequestException(
+        "This event's status has changed. Please try again.",
+      );
+    }
+
+    return {
+      message: "Event published successfully.",
+      event: publishedEvent,
+    };
+  }
+
+  async findPublished() {
+    return this.databaseService.db
+      .select()
+      .from(events)
+      .where(eq(events.status, "published"))
+      .orderBy(asc(events.startsAt));
+  }
+}
