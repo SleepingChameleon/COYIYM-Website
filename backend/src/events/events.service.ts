@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte, or, isNull, lt } from "drizzle-orm";
 import { DatabaseService } from "../database/database.service";
 import { events } from "../database/schema";
 import { CreateEventDto } from "./dto/create-events.dto";
@@ -164,4 +164,26 @@ export class EventsService {
       .where(eq(events.status, "published"))
       .orderBy(asc(events.startsAt));
   }
+  
+  async findUpcoming() {
+    const now = new Date();
+
+    return this.databaseService.db
+      .select()
+      .from(events)
+      .where(
+        and(
+          eq(events.status, "published"),
+          or(
+            gte(events.endsAt, now),
+            and(
+              isNull(events.endsAt),
+              gte(events.startsAt, now),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(events.startsAt));
+  }
+
 }

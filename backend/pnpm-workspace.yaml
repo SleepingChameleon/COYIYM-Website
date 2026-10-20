@@ -3,3 +3,4 @@ allowBuilds:
   argon2: false
   esbuild: false
   unrs-resolver: false
+verifyDepsBeforeRun: false
