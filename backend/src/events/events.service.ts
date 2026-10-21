@@ -185,5 +185,42 @@ export class EventsService {
       )
       .orderBy(asc(events.startsAt));
   }
+  
+  async findPastEvents(year?: number) {
+    const now = new Date();
+
+    const conditions = [
+      eq(events.status, "published"),
+      or(
+        lt(events.endsAt, now),
+        and(
+          isNull(events.endsAt),
+          lt(events.startsAt, now),
+        ),
+      ),
+    ];
+
+    // Filter by year if one is provided
+    if (year !== undefined) {
+      const startOfYear = new Date(
+        Date.UTC(year, 0, 1),
+      );
+
+      const startOfNextYear = new Date(
+        Date.UTC(year + 1, 0, 1),
+      );
+
+      conditions.push(
+        gte(events.startsAt, startOfYear),
+        lt(events.startsAt, startOfNextYear),
+      );
+    }
+
+    return this.databaseService.db
+      .select()
+      .from(events)
+      .where(and(...conditions))
+      .orderBy(desc(events.startsAt));
+  }
 
 }

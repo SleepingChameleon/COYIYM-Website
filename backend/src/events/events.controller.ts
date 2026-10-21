@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Req,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import { Request } from "express";
@@ -28,11 +29,11 @@ interface AuthenticatedRequest extends Request {
 }
 
 @Controller("events")
-@UseGuards(JwtAuthGuard)
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
   @Post()
+  @UseGuards(JwtAuthGuard)
   create(
     @Body() dto: CreateEventDto,
     @Req() req: AuthenticatedRequest,
@@ -41,19 +42,20 @@ export class EventsController {
   }
 
   @Get("mine")
+  @UseGuards(JwtAuthGuard)
   findMine(@Req() req: AuthenticatedRequest) {
     return this.eventsService.findMine(req.user.id);
   }
 
   @Get("pending")
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("admin")
   findPending() {
     return this.eventsService.findPending();
   }
 
   @Patch(":id/review")
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("admin")
   review(
     @Param("id", ParseIntPipe) id: number,
@@ -64,9 +66,23 @@ export class EventsController {
   }
 
   @Patch(":id/publish")
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles("admin")
   publish(@Param("id", ParseIntPipe) id: number) {
     return this.eventsService.publish(id);
   }
+
+  @Get("past")
+  findPastEvents(
+    @Query("year", new ParseIntPipe({ optional: true }))
+    year?: number,
+  ) {
+    return this.eventsService.findPastEvents(year);
+  }
+  
+  @Get("upcoming")
+  findUpcoming() {
+    return this.eventsService.findUpcoming();
+  }
+
 }
