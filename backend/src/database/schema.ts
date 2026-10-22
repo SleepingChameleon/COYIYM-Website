@@ -457,3 +457,28 @@ export const recordings = pgTable(
     index("recordings_recorded_at_idx").on(table.recordedAt),
   ],
 );
+
+export const eventPhotos = pgTable('event_photos', {
+  id: serial('id').primaryKey(),
+
+  eventId: integer('event_id')
+    .notNull()
+    .references(() => events.id, { onDelete: 'cascade' }),
+
+  imageUrl: text('image_url').notNull(),
+
+  storagePath: text('storage_path').notNull().unique(),
+
+  caption: text('caption'),
+
+  uploadedBy: integer('uploaded_by')
+    .notNull()
+    .references(() => users.id),
+
+  createdAt: timestamp('created_at', {
+    withTimezone: true,
+  })
+    .defaultNow()
+    .notNull(),
+});
+

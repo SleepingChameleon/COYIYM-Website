@@ -15,6 +15,13 @@
       "when": 1791949863619,
       "tag": "0001_right_eternity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792673640713,
+      "tag": "0002_silent_lorna_dane",
+      "breakpoints": true
     }
   ]
 }

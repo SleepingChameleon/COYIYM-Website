@@ -11,6 +11,7 @@ type Post = {
 };
 
 
+
 async function getPublishedPosts(): Promise<Post[]> {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
@@ -19,24 +20,17 @@ async function getPublishedPosts(): Promise<Post[]> {
     return [];
   }
 
-  try {
-    const response = await fetch(`${apiUrl}/posts/public`, {
-      cache: "no-store",
-    });
+  const response = await fetch(`${apiUrl}/posts/public`, {
+    cache: "no-store",
+  });
 
-    if (!response.ok) {
-      console.error("Failed to fetch posts:", response.status);
-      return [];
-    }
-
-    return (await response.json()) as Post[];
-  } catch (error) {
-    console.error("Could not load published posts:", error);
+  if (!response.ok) {
+    console.error("Failed to fetch posts:", response.status);
     return [];
   }
+
+  return (await response.json()) as Post[];
 }
-
-
 
 async function PublishedPosts() {
   const posts = await getPublishedPosts();
