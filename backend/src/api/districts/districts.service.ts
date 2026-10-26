@@ -8,12 +8,12 @@ import {
 import { eq, and, asc } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 
-import { DatabaseService } from '../database/database.service';
+import { DatabaseService } from '../../database/database.service';
 import {
   districts,
   events,
   eventDistricts,
-} from '../database/schema';
+} from '../../database/schema';
 import { CreateDistrictDto } from './dto/create-districts.dto';
 import { UpdateDistrictDto } from './dto/update-districts.dto';
 import { AssignEventDto } from '../events/dto/assign-events.dto';

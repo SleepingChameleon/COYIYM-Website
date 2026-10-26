@@ -6,9 +6,9 @@ import {
 } from '@nestjs/common';
 import { eq, desc, and, count } from 'drizzle-orm';
 
-import { DatabaseService } from '../database/database.service';
+import { DatabaseService } from '../../database/database.service';
 import { StorageService } from '../storage/storage.service';
-import { events, eventPhotos } from '../database/schema';
+import { events, eventPhotos } from '../../database/schema';
 
 @Injectable()
 export class EventPhotosService {

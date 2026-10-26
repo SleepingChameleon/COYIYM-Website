@@ -3,12 +3,12 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { DatabaseModule } from "./database/database.module";
 import { AuthModule } from "./auth/auth.module";
-import { UsersModule } from "./users/users.module";
-import { PostsModule } from "./posts/posts.module";
-import { EventsModule } from "./events/events.module";
-import { DistrictsModule } from './districts/districts.module';
-import { StorageModule } from './storage/storage.module';
-import { EventPhotosModule } from './event-photos/event-photos.module';
+import { UsersModule } from "./api/users/users.module";
+import { PostsModule } from "./api/posts/posts.module";
+import { EventsModule } from "./api/events/events.module";
+import { DistrictsModule } from './api/districts/districts.module';
+import { StorageModule } from './api/storage/storage.module';
+import { EventPhotosModule } from './api/event-photos/event-photos.module';
 
 @Module({
   imports: [

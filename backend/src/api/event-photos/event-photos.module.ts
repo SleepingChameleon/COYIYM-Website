@@ -1,7 +1,7 @@
 
 import { Module } from '@nestjs/common';
 
-import { DatabaseModule } from '../database/database.module';
+import { DatabaseModule } from '../../database/database.module';
 import { StorageModule } from '../storage/storage.module';
 
 import { EventPhotosController } from './event-photos.controller';

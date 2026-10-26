@@ -6,8 +6,8 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
-import { DatabaseService } from "../database/database.service";
-import { postReviews, posts } from "../database/schema";
+import { DatabaseService } from "../../database/database.service";
+import { postReviews, posts } from "../../database/schema";
 import { CreatePostDto } from "./dto/create-post.dto";
 import { ReviewPostDto } from "./dto/review-post.dto";
 

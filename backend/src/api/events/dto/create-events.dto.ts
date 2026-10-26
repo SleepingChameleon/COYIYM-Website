@@ -3,6 +3,7 @@ import {
   IsDateString,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from "class-validator";
@@ -11,6 +12,7 @@ export class CreateEventDto {
   @IsString()
   @MinLength(3)
   @MaxLength(250)
+  @Matches(/\S/, { message: 'Title should contain at least one non-whitespace character'})
   title!: string;
 
   @IsOptional()
