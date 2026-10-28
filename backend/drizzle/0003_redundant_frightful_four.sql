@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "district_id" integer;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_district_id_districts_id_fk" FOREIGN KEY ("district_id") REFERENCES "public"."districts"("id") ON DELETE restrict ON UPDATE no action;

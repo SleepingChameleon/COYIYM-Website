@@ -1,15 +1,14 @@
-
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
-} from "@nestjs/common";
-import { randomUUID } from "crypto";
-import { and, asc, desc, eq, gte, or, isNull, lt } from "drizzle-orm";
-import { DatabaseService } from "../../database/database.service";
-import { events } from "../../database/schema";
-import { CreateEventDto } from "./dto/create-events.dto";
-import { ReviewEventDto } from "./dto/review-events.dto";
+} from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { and, asc, desc, eq, gte, or, isNull, lt } from 'drizzle-orm';
+import { DatabaseService } from '../../database/database.service';
+import { events, auditLogs } from '../../database/schema';
+import { CreateEventDto } from './dto/create-events.dto';
+import { ReviewEventDto } from './dto/review-events.dto';
 
 @Injectable()
 export class EventsService {
@@ -17,19 +16,30 @@ export class EventsService {
 
   async create(dto: CreateEventDto, createdBy: number) {
     const startsAt = new Date(dto.startsAt);
-    const endsAt = dto.endsAt ? new Date(dto.endsAt) : undefined;
+    const endsAt = dto.endsAt !== undefined ? new Date(dto.endsAt) : undefined;
 
-    if (endsAt && endsAt <= startsAt) {
+    // Validate the start date.
+    if (Number.isNaN(startsAt.getTime())) {
+      throw new BadRequestException('Invalid event start date.');
+    }
+
+    // Validate the optional end date.
+    if (endsAt !== undefined && Number.isNaN(endsAt.getTime())) {
+      throw new BadRequestException('Invalid event end date.');
+    }
+
+    // The end date must be later than the start date.
+    if (endsAt !== undefined && endsAt <= startsAt) {
       throw new BadRequestException(
-        "The event end date must be after its start date.",
+        'The event end date must be after its start date.',
       );
     }
 
     const slugBase = dto.title
       .toLowerCase()
       .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
 
     const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
 
@@ -44,7 +54,7 @@ export class EventsService {
         endsAt,
         section: dto.section,
         createdBy,
-        status: "pending",
+        status: 'pending',
       })
       .returning();
 
@@ -63,108 +73,115 @@ export class EventsService {
     return this.databaseService.db
       .select()
       .from(events)
-      .where(eq(events.status, "pending"))
+      .where(eq(events.status, 'pending'))
       .orderBy(asc(events.startsAt));
   }
 
-  async review(
-    eventId: number,
-    reviewerId: number,
-    dto: ReviewEventDto,
-  ) {
-    const [event] = await this.databaseService.db
-      .select()
-      .from(events)
-      .where(eq(events.id, eventId))
-      .limit(1);
+  async review(eventId: number, reviewerId: number, dto: ReviewEventDto) {
+    return this.databaseService.db.transaction(async (tx) => {
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .limit(1);
 
-    if (!event) {
-      throw new NotFoundException("Event not found.");
-    }
+      if (!event) {
+        throw new NotFoundException('Event not found.');
+      }
 
-    if (event.status !== "pending") {
-      throw new BadRequestException(
-        "Only pending events can be reviewed.",
-      );
-    }
+      if (event.status !== 'pending') {
+        throw new BadRequestException('Only pending events can be reviewed.');
+      }
 
-    const [updatedEvent] = await this.databaseService.db
-      .update(events)
-      .set({
-        status: dto.decision,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(events.id, eventId),
-          eq(events.status, "pending"),
-        ),
-      )
-      .returning();
+      const [updatedEvent] = await tx
+        .update(events)
+        .set({
+          status: dto.decision,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(events.id, eventId), eq(events.status, 'pending')))
+        .returning();
 
-    if (!updatedEvent) {
-      throw new BadRequestException(
-        "This event has already been reviewed.",
-      );
-    }
+      if (!updatedEvent) {
+        throw new BadRequestException('This event has already been reviewed.');
+      }
 
-    return {
-      message: `Event ${dto.decision} successfully.`,
-      event: updatedEvent,
-    };
+      await tx.insert(auditLogs).values({
+        actorId: reviewerId,
+        action: `event.${dto.decision}`,
+        entityType: 'event',
+        entityId: eventId,
+        details: {
+          previousStatus: event.status,
+          newStatus: dto.decision,
+          comment: dto.comment ?? null,
+        },
+      });
+
+      return {
+        message: `Event ${dto.decision} successfully.`,
+        event: updatedEvent,
+      };
+    });
   }
 
-  async publish(eventId: number) {
-    const [event] = await this.databaseService.db
-      .select()
-      .from(events)
-      .where(eq(events.id, eventId))
-      .limit(1);
+  async publish(eventId: number, publishedBy: number) {
+    return this.databaseService.db.transaction(async (tx) => {
+      const [event] = await tx
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .limit(1);
 
-    if (!event) {
-      throw new NotFoundException("Event not found.");
-    }
+      if (!event) {
+        throw new NotFoundException('Event not found.');
+      }
 
-    if (event.status !== "approved") {
-      throw new BadRequestException(
-        "Only approved events can be published.",
-      );
-    }
+      if (event.status !== 'approved') {
+        throw new BadRequestException('Only approved events can be published.');
+      }
 
-    const [publishedEvent] = await this.databaseService.db
-      .update(events)
-      .set({
-        status: "published",
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(events.id, eventId),
-          eq(events.status, "approved"),
-        ),
-      )
-      .returning();
+      const [publishedEvent] = await tx
+        .update(events)
+        .set({
+          status: 'published',
+          updatedAt: new Date(),
+        })
+        .where(and(eq(events.id, eventId), eq(events.status, 'approved')))
+        .returning();
 
-    if (!publishedEvent) {
-      throw new BadRequestException(
-        "This event's status has changed. Please try again.",
-      );
-    }
+      if (!publishedEvent) {
+        throw new BadRequestException(
+          "This event's status has changed. Please try again.",
+        );
+      }
 
-    return {
-      message: "Event published successfully.",
-      event: publishedEvent,
-    };
+      await tx.insert(auditLogs).values({
+        actorId: publishedBy,
+        action: 'event.published',
+        entityType: 'event',
+        entityId: eventId,
+        details: {
+          previousStatus: event.status,
+          newStatus: 'published',
+        },
+      });
+
+      return {
+        message: 'Event published successfully.',
+        event: publishedEvent,
+      };
+    });
   }
 
   async findPublished() {
     return this.databaseService.db
       .select()
       .from(events)
-      .where(eq(events.status, "published"))
+      .where(eq(events.status, 'published'))
       .orderBy(asc(events.startsAt));
   }
-  
+
   async findUpcoming() {
     const now = new Date();
 
@@ -173,42 +190,32 @@ export class EventsService {
       .from(events)
       .where(
         and(
-          eq(events.status, "published"),
+          eq(events.status, 'published'),
           or(
             gte(events.endsAt, now),
-            and(
-              isNull(events.endsAt),
-              gte(events.startsAt, now),
-            ),
+            and(isNull(events.endsAt), gte(events.startsAt, now)),
           ),
         ),
       )
       .orderBy(asc(events.startsAt));
   }
-  
+
   async findPastEvents(year?: number) {
     const now = new Date();
 
     const conditions = [
-      eq(events.status, "published"),
+      eq(events.status, 'published'),
       or(
         lt(events.endsAt, now),
-        and(
-          isNull(events.endsAt),
-          lt(events.startsAt, now),
-        ),
+        and(isNull(events.endsAt), lt(events.startsAt, now)),
       ),
     ];
 
     // Filter by year if one is provided
     if (year !== undefined) {
-      const startOfYear = new Date(
-        Date.UTC(year, 0, 1),
-      );
+      const startOfYear = new Date(Date.UTC(year, 0, 1));
 
-      const startOfNextYear = new Date(
-        Date.UTC(year + 1, 0, 1),
-      );
+      const startOfNextYear = new Date(Date.UTC(year + 1, 0, 1));
 
       conditions.push(
         gte(events.startsAt, startOfYear),
@@ -222,5 +229,4 @@ export class EventsService {
       .where(and(...conditions))
       .orderBy(desc(events.startsAt));
   }
-
 }

@@ -6,8 +6,8 @@ import { ConfigService } from "@nestjs/config";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { eq } from "drizzle-orm";
-import { DatabaseService } from "../../database/database.service";
-import { users } from "../../database/schema";
+import { DatabaseService } from "../../../database/database.service";
+import { users } from "../../../database/schema";
 
 interface JwtPayload {
   sub: number;

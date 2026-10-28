@@ -6,8 +6,8 @@ import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { eq } from "drizzle-orm";
 import * as argon2 from "argon2";
-import { DatabaseService } from "../database/database.service";
-import { users } from "../database/schema";
+import { DatabaseService } from "../../database/database.service";
+import { users } from "../../database/schema";
 import { LoginDto } from "./dto/login.dto";
 
 @Injectable()

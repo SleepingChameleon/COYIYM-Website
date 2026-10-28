@@ -33,6 +33,7 @@ export class UsersService {
         email,
         passwordHash,
         role: "contributor",
+        districtId: null,
         isActive: true,
       })
       .returning({
