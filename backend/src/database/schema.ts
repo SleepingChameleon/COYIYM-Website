@@ -10,7 +10,9 @@ import {
   jsonb,
   unique,
   index,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 // --------------------------------------------------
 // ENUMS
@@ -25,6 +27,8 @@ export const publicationStatusEnum = pgEnum('publication_status', [
   'published',
   'archived',
 ]);
+
+export const eventTypeEnum = pgEnum('event_type', ['regular', 'church_feast']);
 
 export const mediaTypeEnum = pgEnum('media_type', ['image', 'audio']);
 
@@ -176,6 +180,8 @@ export const events = pgTable(
 
     section: varchar('section', { length: 100 }).notNull(),
 
+    eventType: eventTypeEnum('event_type').notNull().default('regular'),
+
     status: publicationStatusEnum('status').notNull().default('pending'),
 
     createdBy: integer('created_by')
@@ -274,14 +280,96 @@ export const eventDistricts = pgTable(
   {
     eventId: integer('event_id')
       .notNull()
-      .references(() => events.id, { onDelete: 'cascade' }),
+      .references(() => events.id, {
+        onDelete: 'cascade',
+      }),
 
     districtId: integer('district_id')
       .notNull()
-      .references(() => districts.id, { onDelete: 'cascade' }),
+      .references(() => districts.id, {
+        onDelete: 'cascade',
+      }),
+
+    startsAt: timestamp('starts_at', {
+      withTimezone: true,
+    }),
+
+    endsAt: timestamp('ends_at', {
+      withTimezone: true,
+    }),
+
+    venue: varchar('venue', {
+      length: 300,
+    }),
+
+    description: text('description'),
+
+    status: publicationStatusEnum('status').notNull().default('pending'),
   },
   (table) => [
     unique('event_district_unique').on(table.eventId, table.districtId),
+  ],
+);
+
+export const districtScheduleSubmissions = pgTable(
+  'district_schedule_submissions',
+  {
+    id: serial('id').primaryKey(),
+
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, {
+        onDelete: 'restrict',
+      }),
+
+    districtId: integer('district_id')
+      .notNull()
+      .references(() => districts.id, {
+        onDelete: 'restrict',
+      }),
+
+    startsAt: timestamp('starts_at', {
+      withTimezone: true,
+    }).notNull(),
+
+    endsAt: timestamp('ends_at', {
+      withTimezone: true,
+    }).notNull(),
+
+    venue: varchar('venue', {
+      length: 300,
+    }).notNull(),
+
+    description: text('description'),
+
+    status: publicationStatusEnum('status').notNull().default('pending'),
+
+    submittedBy: integer('submitted_by')
+      .notNull()
+      .references(() => users.id, {
+        onDelete: 'restrict',
+      }),
+
+    reviewedBy: integer('reviewed_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+
+    reviewComment: text('review_comment'),
+
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+
+    reviewedAt: timestamp('reviewed_at', {
+      withTimezone: true,
+    }),
+  },
+  (table) => [
+    uniqueIndex('district_schedule_one_pending_idx')
+      .on(table.eventId, table.districtId)
+      .where(sql`${table.status} = 'pending'`),
   ],
 );
 

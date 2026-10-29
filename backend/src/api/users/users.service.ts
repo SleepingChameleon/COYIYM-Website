@@ -1,9 +1,15 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { eq } from "drizzle-orm";
-import * as argon2 from "argon2";
-import { DatabaseService } from "../../database/database.service";
-import { users } from "../../database/schema";
-import { CreateUserDto } from "./dto/create-user.dto";
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import * as argon2 from 'argon2';
+import { DatabaseService } from '../../database/database.service';
+import { users, districts } from '../../database/schema';
+import { CreateUserDto } from './dto/create-user.dto';
+import { AssignUserDistrictDto } from './dto/assign-user-district.dto';
 
 @Injectable()
 export class UsersService {
@@ -19,9 +25,7 @@ export class UsersService {
       .limit(1);
 
     if (existingUser) {
-      throw new ConflictException(
-        "An account with this email already exists.",
-      );
+      throw new ConflictException('An account with this email already exists.');
     }
 
     const passwordHash = await argon2.hash(dto.password);
@@ -32,7 +36,7 @@ export class UsersService {
         fullName: dto.fullName.trim(),
         email,
         passwordHash,
-        role: "contributor",
+        role: 'contributor',
         districtId: null,
         isActive: true,
       })
@@ -55,12 +59,15 @@ export class UsersService {
         fullName: users.fullName,
         email: users.email,
         role: users.role,
+        districtId: users.districtId,
+        districtName: districts.name,
         isActive: users.isActive,
         createdAt: users.createdAt,
       })
-      .from(users);
+      .from(users)
+      .leftJoin(districts, eq(users.districtId, districts.id))
+      .orderBy(users.id);
   }
-
 
   async deactivate(id: number) {
     const [user] = await this.database.db
@@ -70,17 +77,17 @@ export class UsersService {
       .limit(1);
 
     if (!user) {
-      throw new NotFoundException("User not found.");
+      throw new NotFoundException('User not found.');
     }
 
-    if (user.role === "admin") {
+    if (user.role === 'admin') {
       throw new ConflictException(
-        "Administrator accounts cannot be deactivated through this endpoint.",
+        'Administrator accounts cannot be deactivated through this endpoint.',
       );
     }
 
     if (!user.isActive) {
-      throw new ConflictException("This account is already deactivated.");
+      throw new ConflictException('This account is already deactivated.');
     }
 
     const [updatedUser] = await this.database.db
@@ -106,11 +113,11 @@ export class UsersService {
       .limit(1);
 
     if (!user) {
-      throw new NotFoundException("User not found.");
+      throw new NotFoundException('User not found.');
     }
 
     if (user.isActive) {
-      throw new ConflictException("This account is already active.");
+      throw new ConflictException('This account is already active.');
     }
 
     const [updatedUser] = await this.database.db
@@ -126,5 +133,85 @@ export class UsersService {
       });
 
     return updatedUser;
+  }
+
+  async assignDistrict(userId: number, dto: AssignUserDistrictDto) {
+    // Step 1: Verify the user exists.
+    const [user] = await this.database.db
+      .select({
+        id: users.id,
+        role: users.role,
+        isActive: users.isActive,
+        districtId: users.districtId,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      throw new NotFoundException('User not found.');
+    }
+
+    // Step 2: Only contributors can be assigned to districts.
+    if (user.role !== 'contributor') {
+      throw new BadRequestException(
+        'Only contributor accounts can be assigned to districts.',
+      );
+    }
+
+    // Step 3: Do not assign deactivated accounts.
+    if (!user.isActive) {
+      throw new BadRequestException(
+        'Cannot assign a district to a deactivated account.',
+      );
+    }
+
+    // Step 4: Verify the district exists.
+    const [district] = await this.database.db
+      .select({
+        id: districts.id,
+        name: districts.name,
+      })
+      .from(districts)
+      .where(eq(districts.id, dto.districtId))
+      .limit(1);
+
+    if (!district) {
+      throw new NotFoundException('District not found.');
+    }
+
+    // Step 5: Prevent redundant assignments.
+    if (user.districtId === dto.districtId) {
+      throw new ConflictException(
+        'This contributor is already assigned to this district.',
+      );
+    }
+
+    // Step 6: Save the contributor's district.
+    const [updatedUser] = await this.database.db
+      .update(users)
+      .set({
+        districtId: dto.districtId,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        fullName: users.fullName,
+        email: users.email,
+        role: users.role,
+        districtId: users.districtId,
+        isActive: users.isActive,
+        updatedAt: users.updatedAt,
+      });
+
+    return {
+      message: 'Contributor assigned to district successfully.',
+      district: {
+        id: district.id,
+        name: district.name,
+      },
+      user: updatedUser,
+    };
   }
 }

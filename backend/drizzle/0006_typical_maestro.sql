@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "district_schedule_one_pending_idx" ON "district_schedule_submissions" USING btree ("event_id","district_id") WHERE "district_schedule_submissions"."status" = 'pending';

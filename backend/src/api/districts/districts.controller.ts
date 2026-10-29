@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -8,6 +7,7 @@ import {
   ParseIntPipe,
   Param,
   Patch,
+  Req,
 } from '@nestjs/common';
 
 import { DistrictsService } from './districts.service';
@@ -18,12 +18,29 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CreateDistrictDto } from './dto/create-districts.dto';
 import { UpdateDistrictDto } from './dto/update-districts.dto';
 import { AssignEventDto } from '../events/dto/assign-events.dto';
+import { SubmitDistrictScheduleDto } from '../events/dto/submit-district-schedule.dto';
 
 @Controller('districts')
 export class DistrictsController {
-  constructor(
-    private readonly districtsService: DistrictsService,
-  ) {}
+  constructor(private readonly districtsService: DistrictsService) {}
+
+  @Post('schedules/submit')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('contributor')
+  submitDistrictSchedule(
+    @Req()
+    req: {
+      user: {
+        id: number;
+        fullName: string;
+        email: string;
+        role: 'admin' | 'contributor';
+      };
+    },
+    @Body() dto: SubmitDistrictScheduleDto,
+  ) {
+    return this.districtsService.submitDistrictSchedule(req.user.id, dto);
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -32,22 +49,18 @@ export class DistrictsController {
     return this.districtsService.create(createDistrictDto);
   }
 
-
   @Get()
   findAll() {
     return this.districtsService.findAll();
   }
 
-  
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.districtsService.findOne(id);
   }
 
-    @Get(':id/events')
-  findEventsByDistrict(
-    @Param('id', ParseIntPipe) id: number,
-  ) {
+  @Get(':id/events')
+  findEventsByDistrict(@Param('id', ParseIntPipe) id: number) {
     return this.districtsService.findEventsByDistrict(id);
   }
 
@@ -58,12 +71,9 @@ export class DistrictsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() updateDistrictDto: UpdateDistrictDto,
   ) {
-    return this.districtsService.update(
-      id,
-      updateDistrictDto,
-    );
+    return this.districtsService.update(id, updateDistrictDto);
   }
-  
+
   @Post(':id/events')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
@@ -71,9 +81,6 @@ export class DistrictsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: AssignEventDto,
   ) {
-    return this.districtsService.assignEventToDistrict(
-      id,
-      dto,
-    );
+    return this.districtsService.assignEventToDistrict(id, dto);
   }
 }
