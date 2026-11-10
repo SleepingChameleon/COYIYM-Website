@@ -11,9 +11,7 @@ import {
 
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./dto/login.dto";
-import { Roles } from "./decorators/roles.decorator";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
-import { RolesGuard } from "./guards/roles.guard";
 
 @Controller("auth")
 export class AuthController {

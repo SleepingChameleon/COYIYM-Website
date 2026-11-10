@@ -20,6 +20,7 @@ import { CreateDistrictDto } from './dto/create-districts.dto';
 import { UpdateDistrictDto } from './dto/update-districts.dto';
 import { AssignEventDto } from '../events/dto/assign-events.dto';
 import { SubmitDistrictScheduleDto } from '../events/dto/submit-district-schedule.dto';
+import { ReviewDistrictScheduleDto } from './dto/review-districts.dto';
 
 @Injectable()
 export class DistrictsService {
@@ -280,6 +281,7 @@ export class DistrictsService {
       .select({
         id: events.id,
         status: events.status,
+        eventType: events.eventType,
       })
       .from(events)
       .where(eq(events.id, dto.eventId))
@@ -289,9 +291,15 @@ export class DistrictsService {
       throw new NotFoundException('Event not found.');
     }
 
+    if (event.eventType !== 'church_feast') {
+      throw new BadRequestException(
+        'District schedules can only be submitted for church feasts.',
+      );
+    }
+
     if (event.status !== 'published') {
       throw new BadRequestException(
-        'Schedules can only be submitted for published events.',
+        'District schedules can only be submitted for published church feasts.',
       );
     }
 
@@ -362,5 +370,121 @@ export class DistrictsService {
 
       throw error;
     }
+  }
+
+  async findPendingScheduleSubmissions() {
+    return this.databaseService.db
+      .select()
+      .from(districtScheduleSubmissions)
+      .where(eq(districtScheduleSubmissions.status, 'pending'))
+      .orderBy(districtScheduleSubmissions.id);
+  }
+
+  async reviewScheduleSubmission(
+    submissionId: number,
+    reviewerId: number,
+    dto: ReviewDistrictScheduleDto,
+  ) {
+    return this.databaseService.db.transaction(async (tx) => {
+      const [submission] = await tx
+        .update(districtScheduleSubmissions)
+        .set({
+          status: dto.decision,
+          reviewedBy: reviewerId,
+          reviewedAt: new Date(),
+          reviewComment: dto.comment ?? null,
+        })
+        .where(
+          and(
+            eq(districtScheduleSubmissions.id, submissionId),
+            eq(districtScheduleSubmissions.status, 'pending'),
+          ),
+        )
+        .returning();
+
+      if (!submission) {
+        const [existing] = await tx
+          .select({ id: districtScheduleSubmissions.id })
+          .from(districtScheduleSubmissions)
+          .where(eq(districtScheduleSubmissions.id, submissionId))
+          .limit(1);
+
+        if (!existing) {
+          throw new NotFoundException(
+            'District schedule submission not found.',
+          );
+        }
+
+        throw new ConflictException(
+          'This submission has already been reviewed.',
+        );
+      }
+
+      if (dto.decision === 'approved') {
+        const [eligibleEvent] = await tx
+          .select({ id: events.id })
+          .from(events)
+          .where(
+            and(
+              eq(events.id, submission.eventId),
+              eq(events.eventType, 'church_feast'),
+              eq(events.status, 'published'),
+            ),
+          )
+          .limit(1);
+
+        if (!eligibleEvent) {
+          throw new BadRequestException(
+            'Only schedules for published church feasts can be approved.',
+          );
+        }
+        const schedule = {
+          startsAt: submission.startsAt,
+          endsAt: submission.endsAt,
+          venue: submission.venue,
+          description: submission.description,
+          status: 'published' as const,
+        };
+
+        await tx
+          .insert(eventDistricts)
+          .values({
+            eventId: submission.eventId,
+            districtId: submission.districtId,
+            ...schedule,
+          })
+          .onConflictDoUpdate({
+            target: [eventDistricts.eventId, eventDistricts.districtId],
+            set: schedule,
+          });
+      }
+
+      return { submission };
+    });
+  }
+
+  async findPublishedSchedulesByDistrict(districtId: number) {
+    await this.findOne(districtId);
+
+    return this.databaseService.db
+      .select({
+        eventId: events.id,
+        title: events.title,
+        startsAt: eventDistricts.startsAt,
+        endsAt: eventDistricts.endsAt,
+        venue: eventDistricts.venue,
+        description: eventDistricts.description,
+      })
+      .from(eventDistricts)
+      .innerJoin(events, eq(eventDistricts.eventId, events.id))
+      .where(
+        and(
+          eq(eventDistricts.districtId, districtId),
+          eq(eventDistricts.status, 'published'),
+          eq(events.status, 'published'),
+          eq(events.eventType, 'church_feast'),
+        ),
+      )
+      .orderBy(asc(eventDistricts.startsAt), asc(events.id));
   }
 }

@@ -1,6 +1,5 @@
 
 import {
-  IsIn,
   IsOptional,
   IsString,
   MaxLength,

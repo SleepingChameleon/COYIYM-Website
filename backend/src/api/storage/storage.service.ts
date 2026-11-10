@@ -2,6 +2,7 @@ import {
   Injectable,
   BadRequestException,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -12,6 +13,7 @@ import { fileTypeFromBuffer } from 'file-type';
 export class StorageService {
   private readonly supabase: SupabaseClient;
   private readonly bucket: string;
+  private readonly logger = new Logger(StorageService.name);
 
   constructor(private readonly configService: ConfigService) {
     const supabaseUrl = this.configService.getOrThrow<string>('SUPABASE_URL');
@@ -51,46 +53,7 @@ export class StorageService {
     eventId: number,
     file: Pick<Express.Multer.File, 'buffer' | 'mimetype' | 'size'>,
   ) {
-
-    await this.validateEventPhoto(file);
-    const allowedTypes: Record<string, string> = {
-      'image/jpeg': 'jpg',
-      'image/png': 'png',
-      'image/webp': 'webp',
-    };
-
-    const extension = allowedTypes[file.mimetype];
-
-    if (!extension) {
-      throw new BadRequestException(
-        'Only JPEG, PNG, and WebP images are allowed',
-      );
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      throw new BadRequestException('Image must not exceed 5 MB');
-    }
-
-    if (file.size === 0 || file.buffer.length !== file.size) {
-      throw new BadRequestException('Invalid image file');
-    }
-
-    const detectedType = await fileTypeFromBuffer(file.buffer);
-
-    if (
-      !detectedType ||
-      !['image/jpeg', 'image/png', 'image/webp'].includes(detectedType.mime)
-    ) {
-      throw new BadRequestException(
-        'Invalid image content. Only JPEG, PNG, and WebP files are allowed',
-      );
-    }
-
-    if (detectedType.mime !== file.mimetype) {
-      throw new BadRequestException(
-        'Image content does not match the declared file type',
-      );
-    }
+    const extension = await this.validateEventPhoto(file);
 
     const storagePath = `events/${eventId}/${randomUUID()}.${extension}`;
 
@@ -102,6 +65,9 @@ export class StorageService {
       });
 
     if (error) {
+      this.logger.error(
+        `Supabase photo upload failed for event ${eventId}: ${error.message}`,
+      );
       throw new InternalServerErrorException('Failed to upload event photo');
     }
 
@@ -127,11 +93,17 @@ export class StorageService {
     }
   }
 
-  async validateEventPhoto(file: Pick<Express.Multer.File, 'buffer' | 'mimetype' | 'size'>): Promise<void> {
+  async validateEventPhoto(
+    file: Pick<Express.Multer.File, 'buffer' | 'mimetype' | 'size'>,
+  ): Promise<string> {
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
     if (!file || !file.buffer || file.buffer.length === 0) {
       throw new BadRequestException('Image file is required');
+    }
+
+    if (file.buffer.length !== file.size) {
+      throw new BadRequestException('Invalid image file');
     }
 
     if (file.size > 5 * 1024 * 1024) {
@@ -155,5 +127,7 @@ export class StorageService {
         'Image content does not match its MIME type',
       );
     }
+
+    return detectedType.ext;
   }
 }

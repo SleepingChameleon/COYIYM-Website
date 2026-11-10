@@ -2,11 +2,12 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { and, asc, desc, eq, gte, or, isNull, lt } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
-import { events, auditLogs } from '../../database/schema';
+import { events, auditLogs, users } from '../../database/schema';
 import { CreateEventDto } from './dto/create-events.dto';
 import { ReviewEventDto } from './dto/review-events.dto';
 
@@ -15,23 +16,48 @@ export class EventsService {
   constructor(private readonly databaseService: DatabaseService) {}
 
   async create(dto: CreateEventDto, createdBy: number) {
+    // Step 1: Retrieve the authenticated user's current role.
+    const [user] = await this.databaseService.db
+      .select({
+        id: users.id,
+        role: users.role,
+        isActive: users.isActive,
+      })
+      .from(users)
+      .where(eq(users.id, createdBy))
+      .limit(1);
+
+    if (!user || !user.isActive) {
+      throw new ForbiddenException('Your account is inactive or unavailable.');
+    }
+
+    // Step 2: Determine the requested event type.
+    const eventType = dto.eventType ?? 'regular';
+
+    // Step 3: Only administrators can create church feasts.
+    if (eventType === 'church_feast' && user.role !== 'admin') {
+      throw new ForbiddenException(
+        'Only administrators can create church feasts.',
+      );
+    }
+
+    // Step 4: Continue with existing date validation.
     const startsAt = new Date(dto.startsAt);
-    const endsAt = dto.endsAt !== undefined ? new Date(dto.endsAt) : undefined;
+    const endsAt =
+      dto.endsAt === undefined || dto.endsAt === null
+        ? undefined
+        : new Date(dto.endsAt);
 
-    // Validate the start date.
-    if (Number.isNaN(startsAt.getTime())) {
-      throw new BadRequestException('Invalid event start date.');
+    if (!Number.isFinite(startsAt.getTime())) {
+      throw new BadRequestException('The event start time is invalid.');
     }
 
-    // Validate the optional end date.
-    if (endsAt !== undefined && Number.isNaN(endsAt.getTime())) {
-      throw new BadRequestException('Invalid event end date.');
-    }
-
-    // The end date must be later than the start date.
-    if (endsAt !== undefined && endsAt <= startsAt) {
+    if (
+      endsAt !== undefined &&
+      (!Number.isFinite(endsAt.getTime()) || endsAt <= startsAt)
+    ) {
       throw new BadRequestException(
-        'The event end date must be after its start date.',
+        'The event end time must be later than its start time.',
       );
     }
 
@@ -53,6 +79,7 @@ export class EventsService {
         startsAt,
         endsAt,
         section: dto.section,
+        eventType,
         createdBy,
         status: 'pending',
       })

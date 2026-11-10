@@ -19,6 +19,7 @@ import { CreateDistrictDto } from './dto/create-districts.dto';
 import { UpdateDistrictDto } from './dto/update-districts.dto';
 import { AssignEventDto } from '../events/dto/assign-events.dto';
 import { SubmitDistrictScheduleDto } from '../events/dto/submit-district-schedule.dto';
+import { ReviewDistrictScheduleDto } from './dto/review-districts.dto';
 
 @Controller('districts')
 export class DistrictsController {
@@ -82,5 +83,32 @@ export class DistrictsController {
     @Body() dto: AssignEventDto,
   ) {
     return this.districtsService.assignEventToDistrict(id, dto);
+  }
+
+  @Get('schedules/pending')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  findPendingScheduleSubmissions() {
+    return this.districtsService.findPendingScheduleSubmissions();
+  }
+
+  @Patch('schedules/:submissionId/review')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  reviewScheduleSubmission(
+    @Param('submissionId', ParseIntPipe) submissionId: number,
+    @Body() dto: ReviewDistrictScheduleDto,
+    @Req() req: { user: { id: number } },
+  ) {
+    return this.districtsService.reviewScheduleSubmission(
+      submissionId,
+      req.user.id,
+      dto,
+    );
+  }
+
+  @Get(':id/schedules')
+  findPublishedSchedulesByDistrict(@Param('id', ParseIntPipe) id: number) {
+    return this.districtsService.findPublishedSchedulesByDistrict(id);
   }
 }
