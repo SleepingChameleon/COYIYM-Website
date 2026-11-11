@@ -407,8 +407,8 @@ export const postReviews = pgTable(
 // BAPTISM LETTER REQUESTS
 // --------------------------------------------------
 
-export const baptismLetterRequests = pgTable(
-  'baptism_letter_requests',
+export const baptismRequests = pgTable(
+  'baptism_requests',
   {
     id: serial('id').primaryKey(),
 

@@ -1,0 +1,77 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Post,
+  Req,
+  UploadedFile,
+  Param,
+  ParseIntPipe,
+  Patch,
+  UseGuards,
+  Get,
+  Header,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { MAX_RECORDING_AUDIO_BYTES } from '../storage/storage.service';
+import { CreateRecordingDto } from './dto/create-recording.dto';
+import { RecordingsService } from './recording.service';
+
+@Controller('recordings')
+export class RecordingsController {
+  constructor(private readonly recordingsService: RecordingsService) {}
+
+  @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: {
+        fileSize: MAX_RECORDING_AUDIO_BYTES,
+        files: 1,
+      },
+    }),
+  )
+  create(
+    @Body() dto: CreateRecordingDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: { user: { id: number } },
+  ) {
+    if (!file) {
+      throw new BadRequestException('Recording audio file is required.');
+    }
+
+    return this.recordingsService.create(dto, req.user.id, file);
+  }
+
+  @Patch(':id/publish')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  publish(@Param('id', ParseIntPipe) id: number) {
+    return this.recordingsService.publish(id);
+  }
+
+  @Get(':id/playback')
+  @Header('Cache-Control', 'no-store')
+  getPlayback(@Param('id', ParseIntPipe) id: number) {
+    return this.recordingsService.getPlayback(id);
+  }
+
+  @Get('public')
+  findPublished() {
+    return this.recordingsService.findPublished();
+  }
+
+  @Get('pending')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  findPending() {
+    return this.recordingsService.findPending();
+  }
+}

@@ -9,6 +9,9 @@ import { EventsModule } from "./api/events/events.module";
 import { DistrictsModule } from './api/districts/districts.module';
 import { StorageModule } from './api/storage/storage.module';
 import { EventPhotosModule } from './api/event-photos/event-photos.module';
+import { BaptismRequestsModule } from "./api/baptism-request/baptism-request.module";
+import { VisitationRequestsModule } from "./api/visitation-request/visitation-request.module";
+import { RecordingsModule } from "./api/recordings/recording.module";
 
 @Module({
   imports: [
@@ -23,6 +26,9 @@ import { EventPhotosModule } from './api/event-photos/event-photos.module';
     DistrictsModule,
     StorageModule,
     EventPhotosModule,
+    BaptismRequestsModule,
+    VisitationRequestsModule,
+    RecordingsModule,
   ],
 })
 export class AppModule {}

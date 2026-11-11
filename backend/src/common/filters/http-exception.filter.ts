@@ -1,4 +1,3 @@
-
 import {
   ArgumentsHost,
   Catch,
@@ -8,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { DrizzleQueryError } from 'drizzle-orm';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -24,41 +24,44 @@ export class HttpExceptionFilter implements ExceptionFilter {
       ? exception.getStatus()
       : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const exceptionResponse = isHttpException
-      ? exception.getResponse()
-      : null;
+    const exceptionResponse = isHttpException ? exception.getResponse() : null;
 
     let message: string | string[] = 'Internal server error';
     let error = HttpStatus[status] ?? 'Internal Server Error';
 
     if (typeof exceptionResponse === 'string') {
       message = exceptionResponse;
-    } else if (
-      exceptionResponse &&
-      typeof exceptionResponse === 'object'
-    ) {
+    } else if (exceptionResponse && typeof exceptionResponse === 'object') {
       const body = exceptionResponse as {
         message?: string | string[];
         error?: string;
       };
 
-      message = body.message ?? (exception instanceof Error ? exception.message : 'Internal Server Error');
-      error = body.error ?? (exception instanceof Error ? exception.name : 'Internal Server Error');
+      message =
+        body.message ??
+        (exception instanceof Error
+          ? exception.message
+          : 'Internal Server Error');
+      error =
+        body.error ??
+        (exception instanceof Error ? exception.name : 'Internal Server Error');
     }
 
     if (isHttpException && !error) {
       error = exception.name;
     }
 
-    if (status >= 500) {
+    if (exception instanceof DrizzleQueryError) {
+      this.logger.error(
+        `${request.method} ${request.path} - ${status} - Database query failed`,
+      );
+    } else if (status >= 500) {
       this.logger.error(
         `${request.method} ${request.originalUrl} - ${status}`,
         exception instanceof Error ? exception.stack : undefined,
       );
     } else {
-      this.logger.warn(
-        `${request.method} ${request.originalUrl} - ${status}`,
-      );
+      this.logger.warn(`${request.method} ${request.originalUrl} - ${status}`);
     }
 
     response.status(status).json({

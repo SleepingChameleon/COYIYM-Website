@@ -1,0 +1,1 @@
+ALTER TABLE "baptism_letter_requests" RENAME TO "baptism_requests";

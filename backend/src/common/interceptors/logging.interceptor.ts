@@ -1,4 +1,3 @@
-
 import {
   CallHandler,
   ExecutionContext,
@@ -7,17 +6,13 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import type { Observable } from 'rxjs';
-import { finalize } from 'rxjs/operators';
 import type { Request, Response } from 'express';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger(LoggingInterceptor.name);
 
-  intercept(
-    context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<unknown> {
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<Request>();
     const response = context.switchToHttp().getResponse<Response>();
 
@@ -25,15 +20,14 @@ export class LoggingInterceptor implements NestInterceptor {
     const route = request.route?.path ?? request.path;
     const startTime = Date.now();
 
-    return next.handle().pipe(
-      finalize(() => {
-        const duration = Date.now() - startTime;
-        const statusCode = response.statusCode;
+    response.once('finish', () => {
+      const duration = Date.now() - startTime;
 
-        this.logger.log(
-          `${method} ${route} - ${statusCode} - ${duration}ms`,
-        );
-      }),
-    );
+      this.logger.log(
+        `${method} ${route} - ${response.statusCode} - ${duration}ms`,
+      );
+    });
+
+    return next.handle();
   }
 }

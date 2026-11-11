@@ -9,11 +9,13 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { fileTypeFromBuffer } from 'file-type';
 
+export const MAX_RECORDING_AUDIO_BYTES = 8_000_000;
 @Injectable()
 export class StorageService {
   private readonly supabase: SupabaseClient;
   private readonly bucket: string;
   private readonly logger = new Logger(StorageService.name);
+  private readonly recordingsBucket = 'Recordings';
 
   constructor(private readonly configService: ConfigService) {
     const supabaseUrl = this.configService.getOrThrow<string>('SUPABASE_URL');
@@ -129,5 +131,75 @@ export class StorageService {
     }
 
     return detectedType.ext;
+  }
+
+  async uploadRecordingAudio(
+    file: Pick<Express.Multer.File, 'buffer' | 'mimetype' | 'size'>,
+  ) {
+    if (file.buffer.length === 0 || file.buffer.length !== file.size) {
+      throw new BadRequestException('Invalid recording audio file.');
+    }
+
+    if (file.size > MAX_RECORDING_AUDIO_BYTES) {
+      throw new BadRequestException('Recording audio must not exceed 8 MB.');
+    }
+
+    const detectedType = await fileTypeFromBuffer(file.buffer);
+
+    if (
+      file.mimetype !== 'audio/mpeg' ||
+      detectedType?.mime !== 'audio/mpeg' ||
+      detectedType.ext !== 'mp3'
+    ) {
+      throw new BadRequestException('Only MP3 recordings are allowed.');
+    }
+
+    const storageKey = `${randomUUID()}.mp3`;
+    const { error } = await this.supabase.storage
+      .from(this.recordingsBucket)
+      .upload(storageKey, file.buffer, {
+        contentType: 'audio/mpeg',
+        upsert: false,
+      });
+
+    if (error) {
+      this.logger.error(`Supabase recording upload failed: ${error.message}`);
+      throw new InternalServerErrorException(
+        'Failed to upload recording audio.',
+      );
+    }
+
+    return {
+      storageKey,
+      mimeType: 'audio/mpeg',
+      sizeBytes: file.size,
+    };
+  }
+
+  async deleteRecordingAudio(storageKey: string): Promise<void> {
+    const { error } = await this.supabase.storage
+      .from(this.recordingsBucket)
+      .remove([storageKey]);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  async createRecordingPlaybackUrl(storageKey: string): Promise<string> {
+    const { data, error } = await this.supabase.storage
+      .from(this.recordingsBucket)
+      .createSignedUrl(storageKey, 3600);
+
+    if (error || !data?.signedUrl) {
+      this.logger.error(
+        `Supabase recording playback URL failed: ${error?.message ?? 'No signed URL returned'}`,
+      );
+      throw new InternalServerErrorException(
+        'Failed to create recording playback link.',
+      );
+    }
+
+    return data.signedUrl;
   }
 }
