@@ -6,7 +6,7 @@ import {
 import { DatabaseService } from '../../database/database.service';
 import { CreateBaptismRequestDto } from './dto/create-baptism-request.dto';
 import { baptismRequests } from '../../database/schema';
-import { asc, eq, and } from 'drizzle-orm';
+import { asc, eq, and, desc } from 'drizzle-orm';
 
 @Injectable()
 export class BaptismRequestsService {
@@ -65,5 +65,15 @@ export class BaptismRequestsService {
     throw new ConflictException(
       'Only new baptism requests can be marked handled.',
     );
+  }
+
+  async findHandled(page: number, limit: number) {
+    return this.databaseService.db
+      .select()
+      .from(baptismRequests)
+      .where(eq(baptismRequests.status, 'handled'))
+      .orderBy(desc(baptismRequests.createdAt), desc(baptismRequests.id))
+      .limit(limit)
+      .offset((page - 1) * limit);
   }
 }

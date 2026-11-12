@@ -5,6 +5,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Get, UseGuards, Patch, Param, ParseIntPipe } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 
 @Controller('visitation-requests')
 export class VisitationRequestsController {
@@ -13,6 +14,7 @@ export class VisitationRequestsController {
   ) {}
 
   @Post()
+  @UseGuards(ThrottlerGuard)
   create(@Body() dto: CreateVisitationRequestDto) {
     return this.visitationRequestsService.create(dto);
   }
