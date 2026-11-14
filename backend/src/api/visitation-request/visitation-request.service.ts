@@ -7,7 +7,7 @@ import {
 import { DatabaseService } from '../../database/database.service';
 import { visitationRequests } from '../../database/schema';
 import { CreateVisitationRequestDto } from './dto/create-visitation-request.dto';
-import { asc, eq, and } from 'drizzle-orm';
+import { asc, eq, and, desc } from 'drizzle-orm';
 
 @Injectable()
 export class VisitationRequestsService {
@@ -78,5 +78,15 @@ export class VisitationRequestsService {
     throw new ConflictException(
       'Only new visitation requests can be marked handled.',
     );
+  }
+
+  async findHandled(page: number, limit: number) {
+    return this.databaseService.db
+      .select()
+      .from(visitationRequests)
+      .where(eq(visitationRequests.status, 'handled'))
+      .orderBy(desc(visitationRequests.createdAt), desc(visitationRequests.id))
+      .limit(limit)
+      .offset((page - 1) * limit);
   }
 }

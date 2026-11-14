@@ -108,6 +108,7 @@ describe('Authentication (e2e)', () => {
     for (const route of routes) {
       await request(app.getHttpServer()).get(`${route}/pending`).expect(401);
       await request(app.getHttpServer()).patch(`${route}/1/handle`).expect(401);
+      await request(app.getHttpServer()).get(`${route}/handled`).expect(401);
     }
   });
 
@@ -137,6 +138,11 @@ describe('Authentication (e2e)', () => {
         .patch(`${route}/1/handle`)
         .set('Authorization', `Bearer ${token}`)
         .expect(403);
+
+      await request(app.getHttpServer())
+        .get(`${route}/handled`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403); // End of the test
     }
   });
 
