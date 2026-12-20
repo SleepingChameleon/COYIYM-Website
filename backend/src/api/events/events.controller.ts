@@ -3,8 +3,8 @@ import {
   Controller,
   Get,
   Param,
-  ParseIntPipe,
   Patch,
+  ParseIntPipe,
   Post,
   Req,
   Query,
@@ -17,6 +17,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CreateEventDto } from './dto/create-events.dto';
 import { ReviewEventDto } from './dto/review-events.dto';
+import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -54,7 +55,7 @@ export class EventsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   review(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', PgIntPipe) id: number,
     @Body() dto: ReviewEventDto,
     @Req() req: AuthenticatedRequest,
   ) {
@@ -65,7 +66,7 @@ export class EventsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   publish(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', PgIntPipe) id: number,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.eventsService.publish(id, req.user.id);

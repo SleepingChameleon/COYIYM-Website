@@ -12,10 +12,14 @@ import { LoginDto } from "./dto/login.dto";
 
 @Injectable()
 export class AuthService {
+
+  private readonly dummyHash = argon2.hash('timing-equalizer-password');
+
   constructor(
     private readonly database: DatabaseService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    
   ) {}
 
   async login(dto: LoginDto) {
@@ -27,16 +31,11 @@ export class AuthService {
       .where(eq(users.email, email))
       .limit(1);
 
-    if (!user || !user.isActive) {
-      throw new UnauthorizedException("Invalid email or password");
-    }
+    const hash = user?.isActive ? user.passwordHash : await this.dummyHash;
+    
+    const passwordMatches = await argon2.verify(hash, dto.password);
 
-    const passwordMatches = await argon2.verify(
-      user.passwordHash,
-      dto.password,
-    );
-
-    if (!passwordMatches) {
+    if (!user || !user.isActive || !passwordMatches) {
       throw new UnauthorizedException("Invalid email or password");
     }
 

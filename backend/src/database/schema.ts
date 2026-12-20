@@ -120,6 +120,10 @@ export const posts = pgTable(
     authorId: integer('author_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
+    
+    districtId: integer('district_id').references(() => districts.id, {
+      onDelete: 'restrict',
+    }),
 
     reviewedBy: integer('reviewed_by').references(() => users.id, {
       onDelete: 'set null',
@@ -149,6 +153,7 @@ export const posts = pgTable(
     index('posts_section_idx').on(table.section),
     index('posts_status_idx').on(table.status),
     index('posts_author_idx').on(table.authorId),
+    index('posts_district_idx').on(table.districtId),
   ],
 );
 

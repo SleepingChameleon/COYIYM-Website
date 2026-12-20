@@ -4,17 +4,29 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { desc, eq, and } from 'drizzle-orm';
+import { desc, eq, and, ne } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
-import { postReviews, posts } from '../../database/schema';
+import { auditLogs, postReviews, posts } from '../../database/schema';
 import { CreatePostDto } from './dto/create-post.dto';
 import { ReviewPostDto } from './dto/review-post.dto';
+import { UpdatePostDto } from './dto/update-post.dto';
+
+type Actor = {
+  id: number;
+  role: 'admin' | 'contributor';
+  districtId: number | null;
+};
 
 @Injectable()
 export class PostsService {
   constructor(private readonly database: DatabaseService) {}
 
-  async create(dto: CreatePostDto, authorId: number) {
+  async create(dto: CreatePostDto, actor: Actor) {
+    if (actor.role === 'contributor' && actor.districtId === null) {
+      throw new BadRequestException(
+        'Contributors must be associated with a district.',
+      );
+    }
     const slugBase = dto.title
       .trim()
       .toLowerCase()
@@ -35,7 +47,8 @@ export class PostsService {
         section: dto.section.trim().toLowerCase(),
         summary: dto.summary?.trim() || null,
         body: dto.body?.trim() || null,
-        authorId,
+        authorId: actor.id,
+        districtId: actor.districtId,
         status: 'pending',
       })
       .returning();
@@ -43,11 +56,33 @@ export class PostsService {
     return createdPost;
   }
 
-  async findMine(authorId: number) {
+  private async getManageablePost(postId: number, actor: Actor) {
+    const [post] = await this.database.db
+      .select()
+      .from(posts)
+      .where(and(eq(posts.id, postId), ne(posts.status, 'archived')))
+      .limit(1);
+
+    const allowed =
+      post &&
+      (actor.role === 'admin' ||
+        (actor.districtId !== null && post.districtId === actor.districtId));
+
+    if (!allowed)
+      throw new NotFoundException('Post not found or access denied.');
+    return post;
+  }
+
+  async findMine(actor: Actor) {
+    const scope =
+      actor.role === 'contributor' && actor.districtId !== null
+        ? eq(posts.districtId, actor.districtId)
+        : eq(posts.authorId, actor.id);
+
     return this.database.db
       .select()
       .from(posts)
-      .where(eq(posts.authorId, authorId))
+      .where(and(scope, ne(posts.status, 'archived')))
       .orderBy(desc(posts.createdAt));
   }
 
@@ -140,5 +175,63 @@ export class PostsService {
       .from(posts)
       .where(eq(posts.status, 'published'))
       .orderBy(desc(posts.publishedAt));
+  }
+
+  async update(postId: number, dto: UpdatePostDto, actor: Actor) {
+    if (
+      dto.title === undefined &&
+      dto.section === undefined &&
+      dto.summary === undefined &&
+      dto.body === undefined
+    ) {
+      throw new BadRequestException(
+        'At least one field must be provided for update.',
+      );
+    }
+
+    await this.getManageablePost(postId, actor);
+
+    const [updated] = await this.database.db
+      .update(posts)
+      .set({
+        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+        ...(dto.section !== undefined
+          ? { section: dto.section.trim().toLowerCase() }
+          : {}),
+        ...(dto.summary !== undefined
+          ? { summary: dto.summary?.trim() || null }
+          : {}),
+        ...(dto.body !== undefined ? { body: dto.body?.trim() || null } : {}),
+        status: 'pending',
+        reviewedBy: null,
+        reviewedAt: null,
+        publishedAt: null,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(posts.id, postId), ne(posts.status, 'archived')))
+      .returning();
+
+    if (!updated)
+      throw new NotFoundException('Post not found or access denied.');
+    return updated;
+  }
+
+  async remove(postId: number, actor: Actor) {
+    const post = await this.getManageablePost(postId, actor);
+
+    await this.database.db.transaction(async (tx) => {
+      await tx
+        .update(posts)
+        .set({ status: 'archived', updatedAt: new Date() })
+        .where(eq(posts.id, postId));
+
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: 'delete_post',
+        entityId: postId,
+        entityType: 'post',
+        details: { districtId: post.districtId, title: post.title },
+      });
+    });
   }
 }

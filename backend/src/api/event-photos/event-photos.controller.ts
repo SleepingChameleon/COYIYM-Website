@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Param,
-  ParseIntPipe,
   Post,
   Get,
   Req,
@@ -23,6 +22,8 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 
 import { EventPhotosService } from './event-photos.service';
+import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
+import { UploadEventPhotoDto } from './dto/upload-event-photo.dto';
 
 type AuthenticatedRequest = Request & {
   user: {
@@ -62,9 +63,9 @@ export class EventPhotosController {
     }),
   )
   async uploadPhoto(
-    @Param('eventId', ParseIntPipe) eventId: number,
+    @Param('eventId', PgIntPipe) eventId: number,
     @UploadedFile() file: Express.Multer.File,
-    @Body('caption') caption: string | undefined,
+    @Body() dto: UploadEventPhotoDto,
     @Req() request: AuthenticatedRequest,
   ) {
     if (!file) {
@@ -75,12 +76,12 @@ export class EventPhotosController {
       eventId,
       request.user.id,
       file,
-      caption,
+      dto.caption,
     );
   }
 
   @Get()
-  async findByEvent(@Param('eventId', ParseIntPipe) eventId: number) {
+  async findByEvent(@Param('eventId', PgIntPipe) eventId: number) {
     return this.eventPhotosService.findByEvent(eventId);
   }
 
@@ -88,8 +89,8 @@ export class EventPhotosController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   async deletePhoto(
-    @Param('eventId', ParseIntPipe) eventId: number,
-    @Param('photoId', ParseIntPipe) photoId: number,
+    @Param('eventId', PgIntPipe) eventId: number,
+    @Param('photoId', PgIntPipe) photoId: number,
   ) {
     return this.eventPhotosService.deletePhoto(eventId, photoId);
   }
@@ -121,7 +122,7 @@ export class EventPhotosController {
     }),
   )
   async uploadMultiplePhotos(
-    @Param('eventId', ParseIntPipe) eventId: number,
+    @Param('eventId', PgIntPipe) eventId: number,
     @UploadedFiles() files: Express.Multer.File[],
     @Req() request: AuthenticatedRequest,
   ) {

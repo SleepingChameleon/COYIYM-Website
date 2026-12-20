@@ -40,17 +40,16 @@ import { AuthController } from './api/auth/auth.controller';
           context.getHandler() !== AuthController.prototype.login,
         getTracker: (request) => {
           const email = request.body?.email;
+          const ip = request.ip ?? 'unknown';
 
           if (
-            typeof email === 'string' &&
-            email.length <= 255 &&
-            email.trim()
+            typeof email === 'string' && email.length <= 255 && email.trim()
           ) {
-            return `email:${email.trim().toLowerCase()}`;
+            return `email:${email.trim().toLowerCase()}|ip:${ip}`;
           }
 
-          return `ip:${request.ip ?? 'unknown'}`;
-        },
+          return `ip:${ip}`;
+        }
       },
     ]),
   ],

@@ -6,7 +6,6 @@ import {
   Req,
   UploadedFile,
   Param,
-  ParseIntPipe,
   Patch,
   UseGuards,
   Get,
@@ -21,6 +20,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { MAX_RECORDING_AUDIO_BYTES } from '../storage/storage.service';
 import { CreateRecordingDto } from './dto/create-recording.dto';
 import { RecordingsService } from './recording.service';
+import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
 
 @Controller('recordings')
 export class RecordingsController {
@@ -53,13 +53,13 @@ export class RecordingsController {
   @Patch(':id/publish')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  publish(@Param('id', ParseIntPipe) id: number) {
+  publish(@Param('id', PgIntPipe) id: number) {
     return this.recordingsService.publish(id);
   }
 
   @Get(':id/playback')
   @Header('Cache-Control', 'no-store')
-  getPlayback(@Param('id', ParseIntPipe) id: number) {
+  getPlayback(@Param('id', PgIntPipe) id: number) {
     return this.recordingsService.getPlayback(id);
   }
 

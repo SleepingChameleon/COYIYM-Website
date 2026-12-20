@@ -8,6 +8,10 @@ import {
   MinLength,
 } from 'class-validator';
 
+const TZ_REQUIRED = /T.*(?:Z|[+-]\d{2}:\d{2})$/;
+const TZ_MESSAGE =
+  'Date-time must include a timezone (for example 2026-12-25T10:00:00+08:00).';
+
 export class CreateEventDto {
   @IsString()
   @MinLength(3)
@@ -27,11 +31,13 @@ export class CreateEventDto {
   @MaxLength(300)
   location?: string;
 
-  @IsDateString()
+  @IsDateString({ strict: true, strictSeparator: true })
+  @Matches(TZ_REQUIRED, { message: TZ_MESSAGE })
   startsAt!: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true, strictSeparator: true })
+  @Matches(TZ_REQUIRED, { message: TZ_MESSAGE })
   endsAt?: string;
 
   @IsString()

@@ -7,7 +7,7 @@ import {
 import { eq } from 'drizzle-orm';
 import * as argon2 from 'argon2';
 import { DatabaseService } from '../../database/database.service';
-import { users, districts } from '../../database/schema';
+import { users, districts, auditLogs } from '../../database/schema';
 import { CreateUserDto } from './dto/create-user.dto';
 import { AssignUserDistrictDto } from './dto/assign-user-district.dto';
 
@@ -15,7 +15,7 @@ import { AssignUserDistrictDto } from './dto/assign-user-district.dto';
 export class UsersService {
   constructor(private readonly database: DatabaseService) {}
 
-  async create(dto: CreateUserDto) {
+  async create(dto: CreateUserDto, actorId: number) {
     const email = dto.email.trim().toLowerCase();
 
     const [existingUser] = await this.database.db
@@ -30,26 +30,46 @@ export class UsersService {
 
     const passwordHash = await argon2.hash(dto.password);
 
-    const [createdUser] = await this.database.db
-      .insert(users)
-      .values({
-        fullName: dto.fullName.trim(),
-        email,
-        passwordHash,
-        role: 'contributor',
-        districtId: null,
-        isActive: true,
-      })
-      .returning({
-        id: users.id,
-        fullName: users.fullName,
-        email: users.email,
-        role: users.role,
-        isActive: users.isActive,
-        createdAt: users.createdAt,
-      });
+    try {
+      return await this.database.db.transaction(async (tx) => {
+        const [createdUser] = await tx
+          .insert(users)
+          .values({
+            fullName: dto.fullName.trim(),
+            email,
+            passwordHash,
+            role: 'contributor',
+            districtId: null,
+            isActive: true,
+          })
+          .returning({
+            id: users.id,
+            fullName: users.fullName,
+            email: users.email,
+            role: users.role,
+            isActive: users.isActive,
+            createdAt: users.createdAt,
+          });
 
-    return createdUser;
+        await tx.insert(auditLogs).values({
+          actorId,
+          action: 'user.created',
+          entityType: 'user',
+          entityId: createdUser.id,
+          details: { role: createdUser.role },
+        });
+
+        return createdUser;
+      });
+    } catch (error) {
+      const e = error as { code?: string; cause?: { code?: string } };
+      if ((e.code ?? e.cause?.code) === '23505') {
+        throw new ConflictException(
+          'An account with this email already exists.',
+        );
+      }
+      throw error;
+    }
   }
 
   async findAll() {
@@ -69,7 +89,7 @@ export class UsersService {
       .orderBy(users.id);
   }
 
-  async deactivate(id: number) {
+  async deactivate(id: number, actorId: number) {
     const [user] = await this.database.db
       .select({ id: users.id, isActive: users.isActive, role: users.role })
       .from(users)
@@ -90,22 +110,31 @@ export class UsersService {
       throw new ConflictException('This account is already deactivated.');
     }
 
-    const [updatedUser] = await this.database.db
-      .update(users)
-      .set({ isActive: false, updatedAt: new Date() })
-      .where(eq(users.id, id))
-      .returning({
-        id: users.id,
-        fullName: users.fullName,
-        email: users.email,
-        role: users.role,
-        isActive: users.isActive,
+    return this.database.db.transaction(async (tx) => {
+      const [updatedUser] = await tx
+        .update(users)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(eq(users.id, id))
+        .returning({
+          id: users.id,
+          fullName: users.fullName,
+          email: users.email,
+          role: users.role,
+          isActive: users.isActive,
+        });
+
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: 'user.deactivated',
+        entityType: 'user',
+        entityId: id,
       });
 
-    return updatedUser;
+      return updatedUser;
+    });
   }
 
-  async activate(id: number) {
+  async activate(id: number, actorId: number) {
     const [user] = await this.database.db
       .select({ id: users.id, isActive: users.isActive })
       .from(users)
@@ -120,23 +149,35 @@ export class UsersService {
       throw new ConflictException('This account is already active.');
     }
 
-    const [updatedUser] = await this.database.db
-      .update(users)
-      .set({ isActive: true, updatedAt: new Date() })
-      .where(eq(users.id, id))
-      .returning({
-        id: users.id,
-        fullName: users.fullName,
-        email: users.email,
-        role: users.role,
-        isActive: users.isActive,
+    return this.database.db.transaction(async (tx) => {
+      const [updatedUser] = await tx
+        .update(users)
+        .set({ isActive: true, updatedAt: new Date() })
+        .where(eq(users.id, id))
+        .returning({
+          id: users.id,
+          fullName: users.fullName,
+          email: users.email,
+          role: users.role,
+          isActive: users.isActive,
+        });
+
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: 'user.activated',
+        entityType: 'user',
+        entityId: id,
       });
 
-    return updatedUser;
+      return updatedUser;
+    });
   }
 
-  async assignDistrict(userId: number, dto: AssignUserDistrictDto) {
-    // Step 1: Verify the user exists.
+  async assignDistrict(
+    userId: number,
+    dto: AssignUserDistrictDto,
+    actorId: number,
+  ) {
     const [user] = await this.database.db
       .select({
         id: users.id,
@@ -152,26 +193,20 @@ export class UsersService {
       throw new NotFoundException('User not found.');
     }
 
-    // Step 2: Only contributors can be assigned to districts.
     if (user.role !== 'contributor') {
       throw new BadRequestException(
         'Only contributor accounts can be assigned to districts.',
       );
     }
 
-    // Step 3: Do not assign deactivated accounts.
     if (!user.isActive) {
       throw new BadRequestException(
         'Cannot assign a district to a deactivated account.',
       );
     }
 
-    // Step 4: Verify the district exists.
     const [district] = await this.database.db
-      .select({
-        id: districts.id,
-        name: districts.name,
-      })
+      .select({ id: districts.id, name: districts.name })
       .from(districts)
       .where(eq(districts.id, dto.districtId))
       .limit(1);
@@ -180,37 +215,41 @@ export class UsersService {
       throw new NotFoundException('District not found.');
     }
 
-    // Step 5: Prevent redundant assignments.
     if (user.districtId === dto.districtId) {
       throw new ConflictException(
         'This contributor is already assigned to this district.',
       );
     }
 
-    // Step 6: Save the contributor's district.
-    const [updatedUser] = await this.database.db
-      .update(users)
-      .set({
-        districtId: dto.districtId,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        fullName: users.fullName,
-        email: users.email,
-        role: users.role,
-        districtId: users.districtId,
-        isActive: users.isActive,
-        updatedAt: users.updatedAt,
+    const updatedUser = await this.database.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(users)
+        .set({ districtId: dto.districtId, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning({
+          id: users.id,
+          fullName: users.fullName,
+          email: users.email,
+          role: users.role,
+          districtId: users.districtId,
+          isActive: users.isActive,
+          updatedAt: users.updatedAt,
+        });
+
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: 'user.district_assigned',
+        entityType: 'user',
+        entityId: userId,
+        details: { from: user.districtId, to: dto.districtId },
       });
+
+      return updated;
+    });
 
     return {
       message: 'Contributor assigned to district successfully.',
-      district: {
-        id: district.id,
-        name: district.name,
-      },
+      district: { id: district.id, name: district.name },
       user: updatedUser,
     };
   }

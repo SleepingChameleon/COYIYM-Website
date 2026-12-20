@@ -25,6 +25,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: configService.getOrThrow<string>("JWT_SECRET"),
+      algorithms: ["HS256"],
     });
   }
 
@@ -39,6 +40,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         fullName: users.fullName,
         email: users.email,
         role: users.role,
+        districtId: users.districtId,
         isActive: users.isActive,
       })
       .from(users)
@@ -54,6 +56,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       fullName: user.fullName,
       email: user.email,
       role: user.role,
+      districtId: user.districtId,
     };
   }
 }

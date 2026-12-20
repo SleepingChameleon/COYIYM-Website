@@ -4,8 +4,9 @@ import { VisitationRequestsService } from './visitation-request.service';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { Get, UseGuards, Patch, Param, ParseIntPipe } from '@nestjs/common';
+import { Get, UseGuards, Patch, Param } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
 
 @Controller('visitation-requests')
 export class VisitationRequestsController {
@@ -29,7 +30,7 @@ export class VisitationRequestsController {
   @Patch(':id/handle')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  markHandled(@Param('id', ParseIntPipe) id: number) {
+  markHandled(@Param('id', PgIntPipe) id: number) {
     return this.visitationRequestsService.markHandled(id);
   }
 
@@ -37,8 +38,8 @@ export class VisitationRequestsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   findHandled(
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+    @Query('page', new DefaultValuePipe(1), PgIntPipe) page: number,
+    @Query('limit', new DefaultValuePipe(20), PgIntPipe) limit: number,
   ) {
     if (limit < 1 || limit > 50) {
       throw new BadRequestException('limit must be between 1 and 50.');

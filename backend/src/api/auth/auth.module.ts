@@ -23,6 +23,7 @@ import { JwtStrategy } from "./strategies/jwt.strategy";
         return {
           secret,
           signOptions: {
+            algorithm: "HS256",
             expiresIn: configService.get<string>(
               "JWT_EXPIRES_IN",
               "15m",

@@ -5,14 +5,16 @@ import {
   Query,
   BadRequestException,
   DefaultValuePipe,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { CreateBaptismRequestDto } from './dto/create-baptism-request.dto';
 import { BaptismRequestsService } from './baptism-request.service';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { Get, UseGuards, Patch, Param, ParseIntPipe } from '@nestjs/common';
+import { Get, UseGuards, Patch, Param } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
 
 @Controller('baptism-requests')
 export class BaptismRequestsController {
@@ -36,7 +38,7 @@ export class BaptismRequestsController {
   @Patch(':id/handle')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  markHandled(@Param('id', ParseIntPipe) id: number) {
+  markHandled(@Param('id', PgIntPipe) id: number) {
     return this.baptismRequestsService.markHandled(id);
   }
 

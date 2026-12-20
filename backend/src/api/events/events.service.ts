@@ -238,6 +238,10 @@ export class EventsService {
       ),
     ];
 
+    if (year !== undefined && (year < 1900 || year > 2100)) {
+      throw new BadRequestException('Year must be between 1900 and 2100.');
+    }
+
     // Filter by year if one is provided
     if (year !== undefined) {
       const startOfYear = new Date(Date.UTC(year, 0, 1));

@@ -4,7 +4,6 @@ import {
   Post,
   Get,
   UseGuards,
-  ParseIntPipe,
   Param,
   Patch,
   Req,
@@ -20,6 +19,7 @@ import { UpdateDistrictDto } from './dto/update-districts.dto';
 import { AssignEventDto } from '../events/dto/assign-events.dto';
 import { SubmitDistrictScheduleDto } from '../events/dto/submit-district-schedule.dto';
 import { ReviewDistrictScheduleDto } from './dto/review-districts.dto';
+import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
 
 @Controller('districts')
 export class DistrictsController {
@@ -56,12 +56,12 @@ export class DistrictsController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  findOne(@Param('id', PgIntPipe) id: number) {
     return this.districtsService.findOne(id);
   }
 
   @Get(':id/events')
-  findEventsByDistrict(@Param('id', ParseIntPipe) id: number) {
+  findEventsByDistrict(@Param('id', PgIntPipe) id: number) {
     return this.districtsService.findEventsByDistrict(id);
   }
 
@@ -69,7 +69,7 @@ export class DistrictsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', PgIntPipe) id: number,
     @Body() updateDistrictDto: UpdateDistrictDto,
   ) {
     return this.districtsService.update(id, updateDistrictDto);
@@ -79,7 +79,7 @@ export class DistrictsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   assignEventToDistrict(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', PgIntPipe) id: number,
     @Body() dto: AssignEventDto,
   ) {
     return this.districtsService.assignEventToDistrict(id, dto);
@@ -96,7 +96,7 @@ export class DistrictsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   reviewScheduleSubmission(
-    @Param('submissionId', ParseIntPipe) submissionId: number,
+    @Param('submissionId', PgIntPipe) submissionId: number,
     @Body() dto: ReviewDistrictScheduleDto,
     @Req() req: { user: { id: number } },
   ) {
@@ -108,7 +108,7 @@ export class DistrictsController {
   }
 
   @Get(':id/schedules')
-  findPublishedSchedulesByDistrict(@Param('id', ParseIntPipe) id: number) {
+  findPublishedSchedulesByDistrict(@Param('id', PgIntPipe) id: number) {
     return this.districtsService.findPublishedSchedulesByDistrict(id);
   }
 }
