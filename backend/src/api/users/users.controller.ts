@@ -7,6 +7,7 @@ import {
   Post,
   Req,
   UseGuards,
+  Header,
 } from '@nestjs/common';
 import { Request } from 'express';
 
@@ -61,5 +62,14 @@ export class UsersController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.usersService.assignDistrict(id, dto, req.user.id);
+  }
+
+  @Patch(':id/reset-password')
+  @Header('Cache-Control', 'no-store')
+  resetPassword(
+    @Param('id', PgIntPipe) id: number,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.usersService.resetPassword(id, req.user.id);
   }
 }

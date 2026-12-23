@@ -62,6 +62,14 @@ export const users = pgTable('users', {
 
   isActive: boolean('is_active').notNull().default(true),
 
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
+
+  passwordChangedAt: timestamp('password_change_at', {
+    withTimezone: true,
+  })
+    .notNull()
+    .defaultNow(),
+
   createdAt: timestamp('created_at', {
     withTimezone: true,
   })
@@ -120,7 +128,7 @@ export const posts = pgTable(
     authorId: integer('author_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
-    
+
     districtId: integer('district_id').references(() => districts.id, {
       onDelete: 'restrict',
     }),

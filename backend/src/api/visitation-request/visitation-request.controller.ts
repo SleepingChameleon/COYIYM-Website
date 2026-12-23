@@ -1,4 +1,4 @@
-import { Body, Controller, Post, BadRequestException, DefaultValuePipe, Query } from '@nestjs/common';
+import { Body, Controller, Post, BadRequestException, DefaultValuePipe, Query, ParseIntPipe } from '@nestjs/common';
 import { CreateVisitationRequestDto } from './dto/create-visitation-request.dto';
 import { VisitationRequestsService } from './visitation-request.service';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -30,7 +30,7 @@ export class VisitationRequestsController {
   @Patch(':id/handle')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  markHandled(@Param('id', PgIntPipe) id: number) {
+  markHandled(@Param('id', ParseIntPipe) id: number) {
     return this.visitationRequestsService.markHandled(id);
   }
 
@@ -38,8 +38,8 @@ export class VisitationRequestsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   findHandled(
-    @Query('page', new DefaultValuePipe(1), PgIntPipe) page: number,
-    @Query('limit', new DefaultValuePipe(20), PgIntPipe) limit: number,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+    @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
   ) {
     if (limit < 1 || limit > 50) {
       throw new BadRequestException('limit must be between 1 and 50.');

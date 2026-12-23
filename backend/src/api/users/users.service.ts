@@ -10,6 +10,7 @@ import { DatabaseService } from '../../database/database.service';
 import { users, districts, auditLogs } from '../../database/schema';
 import { CreateUserDto } from './dto/create-user.dto';
 import { AssignUserDistrictDto } from './dto/assign-user-district.dto';
+import { randomBytes } from 'node:crypto';
 
 @Injectable()
 export class UsersService {
@@ -251,6 +252,55 @@ export class UsersService {
       message: 'Contributor assigned to district successfully.',
       district: { id: district.id, name: district.name },
       user: updatedUser,
+    };
+  }
+
+  async resetPassword(id: number, actorId: number) {
+    const [user] = await this.database.db
+      .select({ id: users.id, role: users.role })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+
+    if (!user) {
+      throw new NotFoundException('User not found.');
+    }
+
+    if (user.role === 'admin') {
+      throw new BadRequestException(
+        'Only contributor passwords can be reset here. Admins change their own passwords.',
+      );
+    }
+
+    const temporaryPassword = randomBytes(12).toString('base64url'); // 16 Characters, URL-safe
+
+    const passwordHash = await argon2.hash(temporaryPassword);
+
+    await this.database.db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({
+          passwordHash,
+          passwordChangedAt: new Date(),
+          mustChangePassword: true,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, id));
+
+      await tx
+        .insert(auditLogs)
+        .values({
+          actorId,
+          action: 'user.password_reset',
+          entityType: 'user',
+          entityId: id,
+        });
+    });
+
+    return {
+      message:
+        'Temporary password set. Share it securely; the contributor must change it upon next login',
+      temporaryPassword,
     };
   }
 }
