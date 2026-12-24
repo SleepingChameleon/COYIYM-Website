@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import * as argon2 from 'argon2';
 import { DatabaseService } from '../../database/database.service';
 import { users, auditLogs } from '../../database/schema';
@@ -43,6 +43,7 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       role: user.role,
+      tv: user.tokenVersion,
     });
 
     return {
@@ -100,6 +101,7 @@ export class AuthService {
           mustChangePassword: false,
           passwordChangedAt: new Date(),
           updatedAt: new Date(),
+          tokenVersion: sql`${users.tokenVersion} + 1`,
         })
         .where(eq(users.id, userId));
 
@@ -112,7 +114,7 @@ export class AuthService {
     });
 
     return {
-      message: 'Password Changed. Please log in again with your new password.',
+      message: 'Password changed. Please log in again with your new password.',
     };
   }
 }

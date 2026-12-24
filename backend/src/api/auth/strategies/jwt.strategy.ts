@@ -11,6 +11,7 @@ interface JwtPayload {
   email: string;
   role: 'admin' | 'contributor';
   iat?: number;
+  tv?: number;
 }
 
 @Injectable()
@@ -41,7 +42,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         districtId: users.districtId,
         isActive: users.isActive,
         mustChangePassword: users.mustChangePassword,
-        passwordChangedAt: users.passwordChangedAt,
+        tokenVersion: users.tokenVersion,
       })
       .from(users)
       .where(eq(users.id, payload.sub))
@@ -51,10 +52,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException();
     }
 
-    if (
-      typeof payload.iat !== 'number' ||
-      payload.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)
-    ) {
+    if (payload.tv !== user.tokenVersion) {
       throw new UnauthorizedException();
     }
 

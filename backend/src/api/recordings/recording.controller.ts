@@ -11,6 +11,7 @@ import {
   Get,
   Header,
   UseInterceptors,
+  Delete,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -21,6 +22,7 @@ import { MAX_RECORDING_AUDIO_BYTES } from '../storage/storage.service';
 import { CreateRecordingDto } from './dto/create-recording.dto';
 import { RecordingsService } from './recording.service';
 import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
+import { UpdateRecordingDto } from './dto/update-recording.dto';
 
 @Controller('recordings')
 export class RecordingsController {
@@ -53,8 +55,32 @@ export class RecordingsController {
   @Patch(':id/publish')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  publish(@Param('id', PgIntPipe) id: number) {
-    return this.recordingsService.publish(id);
+  publish(
+    @Param('id', PgIntPipe) id: number,
+    @Req() req: { user: { id: number } },
+  ) {
+    return this.recordingsService.publish(id, req.user.id);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  update(
+    @Param('id', PgIntPipe) id: number,
+    @Body() dto: UpdateRecordingDto,
+    @Req() req: { user: { id: number } },
+  ) {
+    return this.recordingsService.update(id, dto, req.user.id);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  archive(
+    @Param('id', PgIntPipe) id: number,
+    @Req() req: { user: { id: number } },
+  ) {
+    return this.recordingsService.archive(id, req.user.id);
   }
 
   @Get(':id/playback')

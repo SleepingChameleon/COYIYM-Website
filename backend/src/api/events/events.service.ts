@@ -5,11 +5,14 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { and, asc, desc, eq, gte, or, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, or, isNull, lt, ne } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service';
 import { events, auditLogs, users } from '../../database/schema';
 import { CreateEventDto } from './dto/create-events.dto';
 import { ReviewEventDto } from './dto/review-events.dto';
+import { UpdateEventDto } from './dto/update-events.dto';
+
+type Actor = { id: number; role: 'admin' | 'contributor' };
 
 @Injectable()
 export class EventsService {
@@ -92,7 +95,7 @@ export class EventsService {
     return this.databaseService.db
       .select()
       .from(events)
-      .where(eq(events.createdBy, userId))
+      .where(and(eq(events.createdBy, userId), ne(events.status, 'archived')))
       .orderBy(desc(events.createdAt));
   }
 
@@ -259,5 +262,115 @@ export class EventsService {
       .from(events)
       .where(and(...conditions))
       .orderBy(desc(events.startsAt));
+  }
+
+  private async getManageableEvent(eventId: number, actor: Actor) {
+    const [event] = await this.databaseService.db
+      .select()
+      .from(events)
+      .where(and(eq(events.id, eventId), ne(events.status, 'archived')))
+      .limit(1);
+
+    const allowed =
+      event && (actor.role === 'admin' || event.createdBy === actor.id);
+
+    // 404 instead of 403 so event ID can't be probed
+    if (!allowed) {
+      throw new NotFoundException('Event not found.');
+    }
+
+    return event;
+  }
+
+  async update(eventId: number, dto: UpdateEventDto, actor: Actor) {
+    if (
+      dto.title === undefined &&
+      dto.description === undefined &&
+      dto.location === undefined &&
+      dto.location === undefined &&
+      dto.startsAt === undefined &&
+      dto.endsAt === undefined &&
+      dto.section === undefined
+    ) {
+      throw new BadRequestException('Provide at least one field to update.');
+    }
+
+    const event = await this.getManageableEvent(eventId, actor);
+
+    const startsAt = dto.startsAt ? new Date(dto.startsAt) : event.startsAt;
+
+    const endsAt = dto.endsAt ? new Date(dto.endsAt) : event.endsAt;
+
+    if (!Number.isFinite(startsAt.getTime())) {
+      throw new BadRequestException('The event start time is invalid');
+    }
+
+    if (endsAt && (!Number.isFinite(endsAt.getTime()) || endsAt <= startsAt)) {
+      throw new BadRequestException(
+        'The event end time must be later than its start time.',
+      );
+    }
+
+    return this.databaseService.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(events)
+        .set({
+          ...(dto.title !== undefined && { title: dto.title.trim() }),
+          ...(dto.description !== undefined && {
+            description: dto.description,
+          }),
+          ...(dto.location !== undefined && { location: dto.location }),
+          ...(dto.section !== undefined && { section: dto.section }),
+          startsAt,
+          endsAt,
+          // contributor edits need re-approval; admin edits keep the status
+          ...(actor.role === 'contributor' && { status: 'pending' as const }),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(events.id, eventId), ne(events.status, 'archived')))
+        .returning();
+
+      if (!updated) {
+        throw new NotFoundException('Event not found.');
+      }
+
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: 'event.updated',
+        entityType: 'event',
+        entityId: eventId,
+        details: {
+          previousStatus: event.status,
+          newStatus: updated.status,
+          fields: Object.keys(dto),
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  async remove(eventId: number, actor: Actor) {
+    const event = await this.getManageableEvent(eventId, actor);
+
+    await this.databaseService.db.transaction(async (tx) => {
+      const [archived] = await tx
+        .update(events)
+        .set({ status: 'archived', updatedAt: new Date() })
+        .where(and(eq(events.id, eventId), ne(events.status, 'archived')))
+        .returning({ id: events.id });
+
+      if (!archived) {
+        throw new NotFoundException('Event not found.');
+      }
+
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: 'event.archived',
+        entityType: 'event',
+        entityId: eventId,
+        details: { previousStatus: event.status, title: event.title },
+      });
+    });
   }
 }

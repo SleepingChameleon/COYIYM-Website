@@ -64,11 +64,13 @@ export const users = pgTable('users', {
 
   mustChangePassword: boolean('must_change_password').notNull().default(false),
 
-  passwordChangedAt: timestamp('password_change_at', {
+  passwordChangedAt: timestamp('password_changed_at', {
     withTimezone: true,
   })
     .notNull()
     .defaultNow(),
+
+  tokenVersion: integer('token_version').notNull().default(0),
 
   createdAt: timestamp('created_at', {
     withTimezone: true,

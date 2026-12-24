@@ -9,6 +9,7 @@ import {
   Req,
   Query,
   UseGuards,
+  Delete,
 } from '@nestjs/common';
 import { Request } from 'express';
 import { EventsService } from './events.service';
@@ -17,6 +18,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CreateEventDto } from './dto/create-events.dto';
 import { ReviewEventDto } from './dto/review-events.dto';
+import { UpdateEventDto } from './dto/update-events.dto';
 import { PgIntPipe } from '../../common/pipes/pg-int.pipe';
 
 interface AuthenticatedRequest extends Request {
@@ -33,7 +35,8 @@ export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'contributor')
   create(@Body() dto: CreateEventDto, @Req() req: AuthenticatedRequest) {
     return this.eventsService.create(dto, req.user.id);
   }
@@ -70,6 +73,24 @@ export class EventsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.eventsService.publish(id, req.user.id);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'contributor')
+  update(
+    @Param('id', PgIntPipe) id: number,
+    @Body() dto: UpdateEventDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.eventsService.update(id, dto, req.user);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'contributor')
+  remove(@Param('id', PgIntPipe) id: number, @Req() req: AuthenticatedRequest) {
+    return this.eventsService.remove(id, req.user);
   }
 
   @Get('past')

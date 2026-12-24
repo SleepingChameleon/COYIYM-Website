@@ -1,0 +1,1 @@
+ALTER TABLE "users" RENAME COLUMN "password_change_at" TO "password_changed_at";

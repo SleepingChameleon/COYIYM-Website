@@ -8,10 +8,11 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../../database/database.service';
-import { media, recordings } from '../../database/schema';
+import { media, recordings, auditLogs } from '../../database/schema';
 import { StorageService } from '../storage/storage.service';
 import { CreateRecordingDto } from './dto/create-recording.dto';
-import { asc, eq, and, desc } from 'drizzle-orm';
+import { asc, eq, and, desc, ne } from 'drizzle-orm';
+import { UpdateRecordingDto } from './dto/update-recording.dto';
 
 @Injectable()
 export class RecordingsService {
@@ -73,6 +74,13 @@ export class RecordingsService {
             createdAt: recordings.createdAt,
           });
 
+        await tx.insert(auditLogs).values({
+          actorId: createdBy,
+          action: 'recording.created',
+          entityType: 'recording',
+          entityId: recording.id,
+        });
+
         return recording;
       });
     } catch {
@@ -88,7 +96,7 @@ export class RecordingsService {
     }
   }
 
-  async publish(id: number) {
+  async publish(id: number, actorId: number) {
     return this.databaseService.db.transaction(async (tx) => {
       const [recording] = await tx
         .update(recordings)
@@ -131,6 +139,13 @@ export class RecordingsService {
       if (!audio) {
         throw new ConflictException('Recording audio is not pending.');
       }
+
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: 'recording.published',
+        entityType: 'recording',
+        entityId: id,
+      });
 
       return { id: recording.id, status: recording.status };
     });
@@ -199,5 +214,88 @@ export class RecordingsService {
       .from(recordings)
       .where(eq(recordings.status, 'pending'))
       .orderBy(asc(recordings.createdAt), asc(recordings.id));
+  }
+
+  async update(id: number, dto: UpdateRecordingDto, actorId: number) {
+    if (
+      dto.title === undefined &&
+      dto.description === undefined &&
+      dto.recordedAt === undefined
+    ) {
+      throw new BadRequestException('Provide at least one field to update.');
+    }
+
+    const recordedAt = dto.recordedAt ? new Date(dto.recordedAt) : undefined;
+
+    if (recordedAt && !Number.isFinite(recordedAt.getTime())) {
+      throw new BadRequestException('Recording time is invalid.');
+    }
+
+    return this.databaseService.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(recordings)
+        .set({
+          ...(dto.title !== undefined && { title: dto.title.trim() }),
+          ...(dto.description !== undefined && {
+            description: dto.description.trim() || null,
+          }),
+          ...(recordedAt !== undefined && { recordedAt }),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(recordings.id, id), ne(recordings.status, 'archived')))
+        .returning({
+          id: recordings.id,
+          title: recordings.title,
+          slug: recordings.slug,
+          description: recordings.description,
+          recordedAt: recordings.recordedAt,
+          status: recordings.status,
+        });
+
+      if (!updated) {
+        throw new NotFoundException('Recording not found.');
+      }
+
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: 'recording.updated',
+        entityType: 'recording',
+        entityId: id,
+        details: { fields: Object.keys(dto) },
+      });
+
+      return updated;
+    });
+  }
+
+  async archive(id: number, actorId: number) {
+    await this.databaseService.db.transaction(async (tx) => {
+      const [recording] = await tx
+        .update(recordings)
+        .set({ status: 'archived', updatedAt: new Date() })
+        .where(and(eq(recordings.id, id), ne(recordings.status, 'archived')))
+        .returning({
+          id: recordings.id,
+          audioMediaId: recordings.audioMediaId,
+        });
+
+      if (!recording) {
+        throw new NotFoundException('Recording not found.');
+      }
+
+      await tx
+        .update(media)
+        .set({ status: 'archived' })
+        .where(eq(media.id, recording.audioMediaId));
+
+      await tx
+        .insert(auditLogs)
+        .values({
+          actorId,
+          action: 'recording.archived',
+          entityType: 'recording',
+          entityId: id,
+        });
+    });
   }
 }

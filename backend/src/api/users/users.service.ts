@@ -4,7 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import * as argon2 from 'argon2';
 import { DatabaseService } from '../../database/database.service';
 import { users, districts, auditLogs } from '../../database/schema';
@@ -284,6 +284,7 @@ export class UsersService {
           passwordChangedAt: new Date(),
           mustChangePassword: true,
           updatedAt: new Date(),
+          tokenVersion: sql`${users.tokenVersion} + 1`,
         })
         .where(eq(users.id, id));
 
